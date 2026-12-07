@@ -11,7 +11,7 @@ set -euo pipefail
 
 REPO="${FLUIDVOICE_FORK_REPO:-Miyou/FluidVoice}"
 DEST_DIR="${FLUIDVOICE_FORK_DEST:-/Applications}"
-BRANCH="${FLUIDVOICE_FORK_BRANCH:-fork-daily}"
+BRANCH="${FLUIDVOICE_FORK_BRANCH:-fork-daily-2}"
 RUN_ID="${1:-}"
 
 if [ -z "${RUN_ID}" ]; then

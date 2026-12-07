@@ -9,7 +9,7 @@ on:
         description: Runner label (macos-15-intel when Apple Silicon runners are unavailable)
         default: macos-latest
   push:
-    branches: [speaker-id-assist, fork-daily]
+    branches: [speaker-id-assist, fork-daily, fork-daily-2]
 
 permissions:
   contents: read
