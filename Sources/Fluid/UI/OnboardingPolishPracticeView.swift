@@ -15,7 +15,10 @@ struct OnboardingPolishPracticeView: View {
     @State private var hasActivated = false
     @State private var isKeyPressed = false
 
-    private var blue: Color { FluidOnboardingLandingColors.blue }
+    private var blue: Color {
+        FluidOnboardingLandingColors.blue
+    }
+
     private var status: String {
         if !self.hasActivated { return "Press \(self.shortcutDisplay) to begin." }
         if self.isRunning { return "Listening" }
@@ -110,6 +113,7 @@ struct OnboardingPolishPracticeView: View {
     private var editor: some View {
         ZStack(alignment: .topLeading) {
             TextEditor(text: self.$finalText)
+                .fluidSmallScrollbars()
                 .font(.fluidSystem(size: 16))
                 .scrollContentBackground(.hidden)
                 .focused(self.$isEditorFocused)

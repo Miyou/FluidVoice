@@ -99,8 +99,6 @@ struct OverlayAppearanceEditor: View {
                     .accessibilityAddTraits(self.settings.overlayMaterial == material ? .isSelected : [])
                 }
             }
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity, alignment: .center)
 
             Text(self.settings.overlayMaterial.detail)
                 .font(self.theme.typography.bodySmall)
@@ -153,7 +151,7 @@ struct OverlayAppearanceEditor: View {
                     Text("Show edge light").font(self.theme.typography.bodySmall)
                     Spacer()
                     Toggle("Show edge light", isOn: self.$settings.overlayEdgeLightEnabled)
-                        .toggleStyle(.switch)
+                        .fluidSwitch()
                         .tint(self.theme.palette.accent)
                         .labelsHidden()
                 }
@@ -249,7 +247,9 @@ private struct OverlayAppearanceSample: View {
     let size: SettingsStore.OverlaySize
     let appearance: BottomOverlayAppearance
 
-    private var layout: BottomOverlayView.LayoutConstants { .get(for: self.size) }
+    private var layout: BottomOverlayView.LayoutConstants {
+        .get(for: self.size)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: self.layout.vPadding / 2) {

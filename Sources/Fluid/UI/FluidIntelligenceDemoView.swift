@@ -48,7 +48,9 @@ struct FluidIntelligenceDemoView: View {
         ]
     }()
 
-    private var busy: Bool { self.asr.isRunningOrStarting || self.overlay.isProcessing || self.sandbox.isProcessing || self.runningSample || self.stoppingVoice }
+    private var busy: Bool {
+        self.asr.isRunningOrStarting || self.overlay.isProcessing || self.sandbox.isProcessing || self.runningSample || self.stoppingVoice
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -67,7 +69,7 @@ struct FluidIntelligenceDemoView: View {
                 ForEach(Self.examples.indices, id: \.self) { index in Text(Self.examples[index].title).tag(index) }
             }
             .pickerStyle(.segmented).disabled(self.busy)
-            ScrollView {
+            FluidScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     self.textPanel("You say", text: Self.examples[self.selected].spoken, accented: false)
                     self.textPanel(self.result.isEmpty ? "Example result" : "Your result", text: self.result.isEmpty ? Self.examples[self.selected].expected : self.result, accented: true)
@@ -102,8 +104,10 @@ struct FluidIntelligenceDemoView: View {
                             }
                         }
                         .fluidGlassAction(prominent: true)
-                        .disabled(self.runningSample || self.stoppingVoice || self.overlay.isProcessing || self.sandbox.isProcessing || self.asr.isStarting || !self.asr.isAsrReady || self.asr
-                            .micStatus != .authorized)
+                        .disabled(
+                            self.runningSample || self.stoppingVoice || self.overlay.isProcessing || self.sandbox.isProcessing || self.asr.isStarting || !self.asr.isAsrReady || self.asr
+                                .micStatus != .authorized
+                        )
                     } else {
                         Button("Set up Fluid Intelligence", action: self.onSetup).fluidGlassAction(prominent: true)
                     }

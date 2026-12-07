@@ -25,13 +25,24 @@ struct FeedbackView: View {
         )
     }
 
-    private var messageCount: Int { self.message.utf16.count }
-    private var nearLimit: Bool { self.messageCount > FeedbackSubmission.messageLimit * 8 / 10 }
-    private var overLimit: Bool { self.messageCount > FeedbackSubmission.messageLimit }
-    private var emailLooksWrong: Bool { !self.email.isEmpty && !FeedbackSubmission.isValidEmail(self.email) }
+    private var messageCount: Int {
+        self.message.utf16.count
+    }
+
+    private var nearLimit: Bool {
+        self.messageCount > FeedbackSubmission.messageLimit * 8 / 10
+    }
+
+    private var overLimit: Bool {
+        self.messageCount > FeedbackSubmission.messageLimit
+    }
+
+    private var emailLooksWrong: Bool {
+        !self.email.isEmpty && !FeedbackSubmission.isValidEmail(self.email)
+    }
 
     var body: some View {
-        ScrollView {
+        FluidScrollView {
             VStack(alignment: .leading, spacing: self.theme.metrics.spacing.xl) {
                 VStack(alignment: .leading, spacing: self.theme.metrics.spacing.sm) {
                     Text("Make FluidVoice better.")
@@ -51,7 +62,7 @@ struct FeedbackView: View {
 
                 self.footer
             }
-            .fluidPageContent(width: .form, alignment: .center)
+            .fluidPageContent()
         }
         .background(self.theme.palette.contentBackground)
     }
@@ -123,6 +134,7 @@ struct FeedbackView: View {
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: self.$message)
+                    .fluidSmallScrollbars()
                     .font(self.theme.typography.body)
                     .scrollContentBackground(.hidden)
                     .focused(self.$messageFocused)
@@ -191,8 +203,7 @@ struct FeedbackView: View {
                         .foregroundStyle(self.theme.palette.tertiaryText)
                 }
             }
-            .toggleStyle(.switch)
-            .controlSize(.small)
+            .fluidSwitch()
             if self.includeDetails {
                 Text(FeedbackSubmission.appDetails)
                     .font(self.theme.typography.codeCaption)

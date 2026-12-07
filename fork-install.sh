@@ -37,7 +37,10 @@ echo "Commit:     $(cat "${OUT}/commit.txt")"
 # Nested code first, then the app, mirroring upstream's PR Archive signing order.
 codesign --force --sign "${IDENTITY}" --timestamp=none "${APP}/Contents/Frameworks/CTranscribe.framework"
 codesign --force --sign "${IDENTITY}" --timestamp=none "${APP}/Contents/Frameworks/MediaRemoteAdapter.framework"
-codesign --force --sign "${IDENTITY}" --timestamp=none --options runtime "${APP}/Contents/Helpers/fv-serve"
+# Upstream renamed the helper from fv-serve to fluidvoice (fv-serve is now a symlink to it).
+HELPER="${APP}/Contents/Helpers/fluidvoice"
+[ -e "${HELPER}" ] || HELPER="${APP}/Contents/Helpers/fv-serve"
+codesign --force --sign "${IDENTITY}" --timestamp=none --options runtime "${HELPER}"
 codesign --force --sign "${IDENTITY}" --timestamp=none --options runtime \
     --entitlements "${OUT}/FluidVoice.entitlements" "${APP}"
 codesign --verify --deep --strict "${APP}"

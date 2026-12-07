@@ -18,7 +18,7 @@ struct FluidIntelligenceLiveSection<Management: View>: View {
     @State private var snapshots: [String: ModelFiles] = [:]
     @State private var recommendedModelID: String?
 
-    private struct ModelFiles: Sendable {
+    private struct ModelFiles {
         let installed: Bool
         let removable: Bool
     }
@@ -60,8 +60,6 @@ struct FluidIntelligenceLiveSection<Management: View>: View {
                 self.cardControls(model)
             }
         }
-        .padding(20)
-        .background(self.theme.palette.cardBackground, in: RoundedRectangle(cornerRadius: AppTheme.Metrics.Showcase.cardRadius))
         .task {
             let recommendation = await PrivateAIHardwareRecommendation.current()
             guard !Task.isCancelled else { return }
@@ -181,7 +179,7 @@ struct FluidIntelligenceLiveSection<Management: View>: View {
                         Button("Update model") {
                             self.controller.updatePrivateAIModel(model)
                         }
-                        .disabled(!selected || self.controller.isBusy)
+                        .disabled(self.controller.isBusy)
                     }
                     Button("Verify model") {
                         self.controller.verifyPrivateAIConnection(model, onCompletion: { error in
@@ -190,20 +188,17 @@ struct FluidIntelligenceLiveSection<Management: View>: View {
                             self.showsVerificationResult = true
                         })
                     }
-                    .disabled(!selected || files?.installed != true || needsDownload || self.controller.isBusy)
+                    .disabled(files?.installed != true || needsDownload || self.controller.isBusy)
                     Button("Deactivate model") {
                         self.controller.deactivateSelectedModel()
                     }
                     .disabled(!active || self.controller.isBusy)
-                    if !selected {
-                        Text("Activate this model to manage it")
-                    }
                     Divider()
                     Button("Delete model…", role: .destructive) {
                         self.pendingDeletion = model
                         self.showsDeleteConfirmation = true
                     }
-                    .disabled(!selected || files?.removable != true || self.controller.isBusy)
+                    .disabled(files?.removable != true || self.controller.isBusy)
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 32, height: 32)
                 }

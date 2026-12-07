@@ -128,7 +128,7 @@ struct DictionaryAudioInspectionView: View {
                 Text("Keep audio with new training examples").font(self.theme.typography.bodySmall)
                 Spacer(minLength: self.theme.metrics.spacing.md)
                 Toggle("Keep audio with new training examples", isOn: self.$retainTrainingAudio)
-                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    .labelsHidden().fluidSwitch()
             }
             Text("Stored locally with up to 10 examples per word, up to 15 seconds each. Turning this off affects future examples.")
                 .font(self.theme.typography.caption).foregroundStyle(self.theme.palette.secondaryText)
@@ -225,11 +225,13 @@ struct DictionaryAudioInspectionView: View {
                 }
                 .disclosureGroupStyle(FluidDisclosureGroupStyle())
             } else {
-                Text(self.loadingReferences && self.enrollments[index].inspectionID != nil ? "Loading audio…" : self.loadErrors.contains(index)
-                    ? "Saved audio couldn't be loaded. Its stored embedding is still compared."
-                    : "Audio wasn't saved for this older example. Record a new example to hear it; its stored embedding is still compared.")
-                    .font(self.theme.typography.caption).foregroundStyle(self.theme.palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    self.loadingReferences && self.enrollments[index].inspectionID != nil ? "Loading audio…" : self.loadErrors.contains(index)
+                        ? "Saved audio couldn't be loaded. Its stored embedding is still compared."
+                        : "Audio wasn't saved for this older example. Record a new example to hear it; its stored embedding is still compared."
+                )
+                .font(self.theme.typography.caption).foregroundStyle(self.theme.palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

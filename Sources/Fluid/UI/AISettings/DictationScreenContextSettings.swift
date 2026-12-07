@@ -19,10 +19,10 @@ struct DictationScreenContextSettings: View {
         VStack(alignment: .leading, spacing: 12) {
             FluidManagementRow(
                 title: "Use my active screen to improve dictation accuracy",
-                detail: "Supported model: Fluid-1.1 Splash. Everything is processed on your device."
+                detail: "Off by default. Supported models process screen context on your device. Research preview: review your text before sending; context may cause inaccurate changes."
             ) {
                 Toggle("Use my active screen to improve dictation accuracy", isOn: self.enabledBinding)
-                    .toggleStyle(.switch)
+                    .fluidSwitch()
                     .labelsHidden()
                     .disabled(self.isBusy)
             }
@@ -68,12 +68,14 @@ struct DictationScreenContextSettings: View {
                     .disabled(self.isBusy || self.permission.isRequesting)
                 }
 
-                Text(self.permission.requiresSettings
-                    ? "Allow FluidVoice under Screen & System Audio Recording."
-                    : "macOS calls this Screen Recording access.")
-                    .font(self.theme.typography.caption)
-                    .foregroundStyle(self.theme.palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    self.permission.requiresSettings
+                        ? "Allow FluidVoice under Screen & System Audio Recording."
+                        : "macOS calls this Screen Recording access."
+                )
+                .font(self.theme.typography.caption)
+                .foregroundStyle(self.theme.palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

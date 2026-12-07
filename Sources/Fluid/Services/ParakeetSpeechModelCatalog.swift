@@ -4,18 +4,18 @@ import Foundation
 /// Immutable metadata shared by model selection, cache ownership and ASR routing.
 /// Resolving a descriptor performs no hardware, network or filesystem queries.
 nonisolated enum ParakeetSpeechModelCatalog {
-    enum Variant: String, CaseIterable, Sendable {
+    enum Variant: String, CaseIterable {
         case v2, v3, mini, pico, pro
     }
 
-    struct PerformanceRatings: Equatable, Sendable {
+    struct PerformanceRatings: Equatable {
         let speedRating: Int
         let accuracyRating: Int
         let speedPercent: Double
         let accuracyPercent: Double
     }
 
-    struct Descriptor: Equatable, Sendable {
+    struct Descriptor: Equatable {
         enum InstallationRevisionError: Error { case invalidChecksum }
         let modelID: String
         let variant: Variant
@@ -34,10 +34,14 @@ nonisolated enum ParakeetSpeechModelCatalog {
         let performanceRatings: PerformanceRatings?
         var manifestSHA256: String? = nil
 
-        var isEnglishOnly: Bool { self.supportedLanguageCodes == ["en"] }
+        var isEnglishOnly: Bool {
+            self.supportedLanguageCodes == ["en"]
+        }
 
         /// Downloaded as one tar from our own host, with an archive marker and manifest.
-        var isHostedPack: Bool { self.variant == .mini || self.variant == .pico || self.variant == .pro }
+        var isHostedPack: Bool {
+            self.variant == .mini || self.variant == .pico || self.variant == .pro
+        }
 
         var attribution: String {
             switch self.variant {
@@ -222,14 +226,14 @@ nonisolated enum ParakeetSpeechModelCatalog {
         variant: .mini,
         folderName: "fluid-parakeet-mini-coreml",
         expectedDownloadBytes: 254_136_320,
-        archiveURL: URL(string: "https://models.fluidvoice.app/parakeet/fluid-mini/1.1.1/fluid-parakeet-mini-coreml.tar"),
+        archiveURL: URL(string: "https://models.fluidvoice.com/parakeet/fluid-mini/1.1.1/fluid-parakeet-mini-coreml.tar"),
         archiveSHA256: "7f811554cc670ded812937502f928ae6aad946bbf6e4c2eecd6fcffbe76f4d16",
         requiredModelNames: ParakeetSpeechModelCatalog.splitModelNames,
         vocabularyFile: "parakeet_vocab.json",
         displayName: "Fluid Speech Mini",
         humanReadableName: "Fluid Speech Mini",
-        languageSupport: "English Only",
-        supportedLanguageCodes: ["en"],
+        languageSupport: "25 Languages",
+        supportedLanguageCodes: ParakeetSpeechModelCatalog.v3.supportedLanguageCodes,
         downloadSize: "~242.4 MiB",
         cardDescription: "Clear dictation in noisy places, at half the size of Blazing Fast. Runs on your Mac.",
         performanceRatings: .init(speedRating: 5, accuracyRating: 5, speedPercent: 0.99, accuracyPercent: 0.95),
@@ -240,14 +244,14 @@ nonisolated enum ParakeetSpeechModelCatalog {
         variant: .pico,
         folderName: "fluid-parakeet-pico-coreml",
         expectedDownloadBytes: 161_208_320,
-        archiveURL: URL(string: "https://models.fluidvoice.app/parakeet/fluid-pico/1.1.1/fluid-parakeet-pico-coreml.tar"),
+        archiveURL: URL(string: "https://models.fluidvoice.com/parakeet/fluid-pico/1.1.1/fluid-parakeet-pico-coreml.tar"),
         archiveSHA256: "542f74f639438bf37ff134a7a75daddb50d301deb87696994e11ff272df21512",
         requiredModelNames: ParakeetSpeechModelCatalog.splitModelNames,
         vocabularyFile: "parakeet_vocab.json",
         displayName: "Fluid Speech Pico",
         humanReadableName: "Fluid Speech Pico",
-        languageSupport: "English Only",
-        supportedLanguageCodes: ["en"],
+        languageSupport: "25 Languages",
+        supportedLanguageCodes: ParakeetSpeechModelCatalog.v3.supportedLanguageCodes,
         downloadSize: "~153.7 MiB",
         cardDescription: "Our smallest model. Light enough for older Macs, and still clear in noisy places.",
         performanceRatings: .init(speedRating: 5, accuracyRating: 5, speedPercent: 1.0, accuracyPercent: 0.91),
@@ -256,19 +260,20 @@ nonisolated enum ParakeetSpeechModelCatalog {
 
     /// One int8 encoder next to its own preprocessor, so the Mac pack is not split like Mini and Pico.
     static let proName = "Fluid Speech Pro"
+    static let proVersion1ArchiveSHA256 = "f7af24d8352757b088dd18d150dfbbd2adf37f1d5013ebb036674f507a794333"
     static let pro = Descriptor(
         modelID: "fluid-parakeet-pro",
         variant: .pro,
         folderName: "fluid-parakeet-pro-coreml",
         expectedDownloadBytes: 652_482_560,
-        archiveURL: URL(string: "https://models.fluidvoice.app/parakeet/fluid-pro/1.0.0/fluid-parakeet-pro-coreml.tar"),
-        archiveSHA256: "f7af24d8352757b088dd18d150dfbbd2adf37f1d5013ebb036674f507a794333",
+        archiveURL: URL(string: "https://models.fluidvoice.com/parakeet/fluid-pro/1.0.0/fluid-parakeet-pro-coreml.tar"),
+        archiveSHA256: ParakeetSpeechModelCatalog.proVersion1ArchiveSHA256,
         requiredModelNames: ParakeetSpeechModelCatalog.standardModelNames,
         vocabularyFile: "parakeet_vocab.json",
         displayName: ParakeetSpeechModelCatalog.proName,
         humanReadableName: ParakeetSpeechModelCatalog.proName,
-        languageSupport: "English Only",
-        supportedLanguageCodes: ["en"],
+        languageSupport: "25 Languages",
+        supportedLanguageCodes: ParakeetSpeechModelCatalog.v3.supportedLanguageCodes,
         downloadSize: "~622.3 MiB",
         cardDescription: "Our most accurate model, built for clear dictation in noisy places. Runs on your Mac.",
         performanceRatings: .init(speedRating: 5, accuracyRating: 5, speedPercent: 0.99, accuracyPercent: 0.98),

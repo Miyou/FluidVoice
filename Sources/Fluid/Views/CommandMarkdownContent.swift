@@ -3,11 +3,11 @@ import Foundation
 import SwiftUI
 
 /// A small block parser keeps completed replies unchanged while a streaming reply updates.
-struct CommandMarkdownBlock: Identifiable, Equatable, Sendable {
+struct CommandMarkdownBlock: Identifiable, Equatable {
     let id: Int
     let content: Content
 
-    enum Content: Equatable, Sendable {
+    enum Content: Equatable {
         case paragraph(AttributedString)
         case heading(AttributedString, level: Int)
         case listItem(AttributedString, marker: String, depth: Int)
@@ -296,7 +296,7 @@ struct CommandMarkdownContent: View {
     }
 
     private func table(headers: [AttributedString], rows: [[AttributedString]]) -> some View {
-        ScrollView(.horizontal) {
+        FluidScrollView(.horizontal) {
             Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
                 GridRow {
                     ForEach(headers.indices, id: \.self) { index in
@@ -344,7 +344,7 @@ struct CommandCodeBlock: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
             Divider()
-            ScrollView([.horizontal, .vertical]) {
+            FluidScrollView([.horizontal, .vertical]) {
                 Text(verbatim: self.code)
                     .font(.fluidSystem(size: 12, design: .monospaced))
                     .lineSpacing(4)

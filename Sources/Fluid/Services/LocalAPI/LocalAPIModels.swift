@@ -1,6 +1,6 @@
 import Foundation
 
-enum LocalAPI {
+nonisolated enum LocalAPI {
     static let defaultPort: UInt16 = 47_733
     static let maxRequestBytes = 500 * 1024 * 1024
 
@@ -86,6 +86,26 @@ enum LocalAPI {
         )
     }
 
+    /// Blocks DNS rebinding. A loopback peer is not enough: a web page whose host name resolves to
+    /// 127.0.0.1 also connects from loopback. So the Host header must name this server as loopback,
+    /// and requests that carry Origin (sent by browsers, not by local CLI or agent clients) are refused.
+    /// Returns the 403 response to send, or nil when the request may be routed.
+    static func untrustedRequestRejection(host: String?, hasOrigin: Bool, port: UInt16) -> Response? {
+        if hasOrigin {
+            return self.error("Browser requests are not allowed.", status: 403)
+        }
+        let loopbackNames = ["127.0.0.1", "localhost", "[::1]"]
+        var allowedHosts = Set(loopbackNames.map { "\($0):\(port)" })
+        // On port 80, HTTP clients send Host without the port.
+        if port == 80 {
+            allowedHosts.formUnion(loopbackNames)
+        }
+        guard let host = host?.lowercased(), allowedHosts.contains(host) else {
+            return Self.error("Host not allowed.", status: 403)
+        }
+        return nil
+    }
+
     static func boundedLimit(from request: Request, default defaultValue: Int = 100, maximum: Int = 1000) -> Int {
         guard let raw = request.query["limit"], let value = Int(raw) else {
             return defaultValue
@@ -95,6 +115,6 @@ enum LocalAPI {
 }
 
 @MainActor
-protocol LocalAPIRouteHandler {
+protocol LocalAPIRouteHandler: Sendable {
     func handle(_ request: LocalAPI.Request) async -> LocalAPI.Response
 }

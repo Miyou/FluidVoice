@@ -96,6 +96,7 @@ struct MeetingAssignSpeakersSheet: View {
     let onMoveLines: (MeetingLineMoves) async -> String?
     /// Closes the sheet and shows only this speaker's lines, with an optional note.
     let onShowLines: (SessionSpeakerID, String?) -> Void
+    let session: MeetingSession?
     let onSave: (MeetingSpeakerEdits) async -> String?
     let onCancel: () -> Void
 
@@ -119,6 +120,7 @@ struct MeetingAssignSpeakersSheet: View {
         lineTexts: [MeetingTranscriptSegmentID: String] = [:],
         onMoveLines: @escaping (MeetingLineMoves) async -> String? = { _ in "Moving lines is unavailable." },
         onShowLines: @escaping (SessionSpeakerID, String?) -> Void = { _, _ in },
+        session: MeetingSession? = nil,
         onSave: @escaping (MeetingSpeakerEdits) async -> String?,
         onCancel: @escaping () -> Void
     ) {
@@ -131,6 +133,7 @@ struct MeetingAssignSpeakersSheet: View {
         self.lineTexts = lineTexts
         self.onMoveLines = onMoveLines
         self.onShowLines = onShowLines
+        self.session = session
         self.onSave = onSave
         self.onCancel = onCancel
         self._edits = State(initialValue: MeetingSpeakerEdits(names: Dictionary(uniqueKeysWithValues: speakers.map { ($0.id, $0.displayName) })))
@@ -143,7 +146,7 @@ struct MeetingAssignSpeakersSheet: View {
             Divider()
 
             ScrollViewReader { proxy in
-                ScrollView {
+                FluidScrollView {
                     VStack(alignment: .leading, spacing: self.theme.metrics.spacing.xl) {
                         ForEach(self.speakers) { speaker in
                             self.row(for: speaker).id(speaker.id)
@@ -239,6 +242,35 @@ struct MeetingAssignSpeakersSheet: View {
             "Listening for voices you named before…"
         default:
             "Rename voices or merge duplicate speakers. Changes apply when you save."
+        }
+    }
+
+    @ViewBuilder
+    private func calendarContext(for speaker: MeetingSessionSpeaker) -> some View {
+        if MeetingCalendarSpeakerNamer.isCalendarNamed(speaker) {
+            Text("Name from calendar invite")
+                .font(self.theme.typography.caption)
+                .foregroundStyle(self.theme.palette.secondaryText)
+        }
+    }
+
+    @ViewBuilder
+    private func inviteeMenu(for speaker: MeetingSessionSpeaker) -> some View {
+        if let session = self.session, self.edits.merges[speaker.id] == nil {
+            let invitees = MeetingCalendarSpeakerNamer.suggestions(for: speaker, in: session, draftNames: self.edits.names)
+            if !invitees.isEmpty {
+                Menu("Invitees") {
+                    ForEach(invitees) { attendee in
+                        Button(attendee.isCurrentUser ? "\(attendee.displayName) (you)" : attendee.displayName) {
+                            self.edits.names[speaker.id] = attendee.displayName
+                        }
+                    }
+                }
+                .meetingGlassAction()
+                .fixedSize()
+                .disabled(self.isSaving)
+                .accessibilityLabel("Choose a name for \(speaker.displayName) from the invite")
+            }
         }
     }
 
@@ -354,6 +386,8 @@ struct MeetingAssignSpeakersSheet: View {
                 .focused(self.$focusedField, equals: speaker.id)
                 .disabled(self.isSaving || self.edits.merges[speaker.id] != nil)
 
+                self.inviteeMenu(for: speaker)
+
                 if self.edits.merges[speaker.id] == nil, !speaker.isLocalUser, !targets.isEmpty {
                     Menu("Merge…") {
                         ForEach(targets) { target in
@@ -369,6 +403,8 @@ struct MeetingAssignSpeakersSheet: View {
                 }
             }
 
+            self.calendarContext(for: speaker)
+
             if let target = self.edits.merges[speaker.id] {
                 HStack(spacing: self.theme.metrics.spacing.md) {
                     Text("Will merge into \(self.speakerName(target))")
@@ -381,10 +417,12 @@ struct MeetingAssignSpeakersSheet: View {
                         .disabled(self.isSaving)
                 }
             } else if speaker.isLocalUser || targets.isEmpty {
-                Text(speaker.isLocalUser ? "Your microphone voice is kept separate" :
-                    (speaker.trackKind == .microphone ? "No other microphone speakers" : "No other meeting-audio speakers"))
-                    .font(self.theme.typography.caption)
-                    .foregroundStyle(self.theme.palette.tertiaryText)
+                Text(
+                    speaker.isLocalUser ? "Your microphone voice is kept separate" :
+                        (speaker.trackKind == .microphone ? "No other microphone speakers" : "No other meeting-audio speakers")
+                )
+                .font(self.theme.typography.caption)
+                .foregroundStyle(self.theme.palette.tertiaryText)
             }
         }
     }

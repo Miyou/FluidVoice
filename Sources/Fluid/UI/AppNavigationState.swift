@@ -22,11 +22,16 @@ enum SidebarItem: Hashable {
     case commandMode
     case rewriteMode
 
+    static let prewarmedPages: [SidebarItem] = [
+        .voiceEngine, .aiEnhancements, .cleanupStyles, .fileTranscription, .meetingTranscription,
+        .customDictionary, .stats, .history, .changelog, .commandMode,
+    ]
+
     var title: String {
         switch self {
         case .welcome: "Dashboard"
         case .voiceEngine: "Voice Engine"
-        case .aiEnhancements: "AI Providers"
+        case .aiEnhancements: "AI Settings"
         case .cleanupStyles: "Cleanup Styles"
         case .fileTranscription: "File Transcription"
         case .meetingTranscription: "FluidMeet"

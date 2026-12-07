@@ -8,9 +8,18 @@ struct StatsTodayHero: View {
     let activity: [(date: Date, words: Int)]
     @Environment(\.theme) private var theme
 
-    private var milestone: StatsDailyMilestone { StatsDailyMilestone(words: self.words) }
-    private var nextTarget: Int? { self.milestone.nextTarget }
-    private var progress: Double { self.milestone.progress }
+    private var milestone: StatsDailyMilestone {
+        StatsDailyMilestone(words: self.words)
+    }
+
+    private var nextTarget: Int? {
+        self.milestone.nextTarget
+    }
+
+    private var progress: Double {
+        self.milestone.progress
+    }
+
     private var savedTime: String {
         if self.savedMinutes < 1 { return "< 1 min" }
         if self.savedMinutes < 60 { return "\(Int(self.savedMinutes)) min" }
@@ -108,7 +117,7 @@ struct StatsTodayHero: View {
                         .frame(width: geometry.size.width * self.progress)
                 }
             }
-            .frame(height: 14)
+            .frame(height: 6)
             .accessibilityLabel("Today's word milestone")
             .accessibilityValue("\(Int(self.progress * 100)) percent")
             Label("\(self.sessions.formatted()) dictations", systemImage: "waveform")

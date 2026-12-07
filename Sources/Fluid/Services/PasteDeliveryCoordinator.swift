@@ -85,7 +85,9 @@ protocol PasteboardManaging: AnyObject {
 
 extension PasteboardManaging {
     func recordAudit(_: String, detail _: String) {}
-    func observeTemporaryTextRead(sessionID _: String, onRead _: @escaping @MainActor @Sendable (TimeInterval) -> Void) -> Bool { false }
+    func observeTemporaryTextRead(sessionID _: String, onRead _: @escaping @MainActor @Sendable (TimeInterval) -> Void) -> Bool {
+        false
+    }
 }
 
 /// Supplies immutable text on demand. A read receipt means somebody requested
@@ -131,7 +133,7 @@ protocol PasteCommandPosting: AnyObject {
 
 @MainActor
 final class SystemPasteboardManager: PasteboardManaging {
-    // Explicitly nonisolated: on macOS 15.4+ the synthesized main-actor deinit can abort until the OS runtime has the fix (swiftlang/swift#88036).
+    /// Explicitly nonisolated: on macOS 15.4+ the synthesized main-actor deinit can abort until the OS runtime has the fix (swiftlang/swift#88036).
     nonisolated deinit {}
 
     private static let sourceType = NSPasteboard.PasteboardType("org.nspasteboard.source")
@@ -157,7 +159,9 @@ final class SystemPasteboardManager: PasteboardManaging {
         self.pasteboard = pasteboard
     }
 
-    var changeCount: Int { self.pasteboard.changeCount }
+    var changeCount: Int {
+        self.pasteboard.changeCount
+    }
 
     func recordAudit(_ event: String, detail: String) {
         ClipboardAudit.record(event, pasteboard: self.pasteboard, detail: detail)
@@ -622,11 +626,11 @@ final class SystemPasteboardManager: PasteboardManaging {
 
 @MainActor
 final class SystemPasteCommandPoster: PasteCommandPosting {
-    // Paste is an application shortcut. Inject into the login session rather
-    // than changing HID modifier state or passing through hardware hotkey taps.
+    /// Paste is an application shortcut. Inject into the login session rather
+    /// than changing HID modifier state or passing through hardware hotkey taps.
     nonisolated static let pasteEventTapLocation = CGEventTapLocation.cgSessionEventTap
-    // Flutter synchronizes Command from its left/right device bits, rather
-    // than the generic Command flag alone. Match a physical left-Command chord.
+    /// Flutter synchronizes Command from its left/right device bits, rather
+    /// than the generic Command flag alone. Match a physical left-Command chord.
     nonisolated static let commandFlags: CGEventFlags = [.maskCommand, CGEventFlags(rawValue: UInt64(NX_DEVICELCMDKEYMASK))]
 
     func postGlobalPasteCommand() async -> Bool {
@@ -639,6 +643,13 @@ final class SystemPasteCommandPoster: PasteCommandPosting {
         for event in events {
             event.post(tap: Self.pasteEventTapLocation)
         }
+        let first = events[0]
+        DebugLogger.shared.info(
+            "PASTE_COMMAND posted tap=session keyCode=\(first.getIntegerValueField(.keyboardEventKeycode)) " +
+                "flags=\(first.flags.rawValue) sourceState=\(first.getIntegerValueField(.eventSourceStateID)) " +
+                "events=\(events.count)",
+            source: "TypingService"
+        )
         return true
     }
 
@@ -679,6 +690,7 @@ final class PasteDeliveryCoordinator {
         let shouldKeepTranscript: Bool
         let isOutputValid: @MainActor () -> Bool
         let commandPostedAt: TimeInterval
+        let onReadTimeout: (() -> Void)?
         let pipelineID: String?
         var readAt: TimeInterval?
         var settlementTask: Task<Void, Never>?
@@ -710,7 +722,8 @@ final class PasteDeliveryCoordinator {
         _ text: String,
         preserveTranscriptOnClipboard: Bool,
         isOutputValid: @escaping @MainActor () -> Bool = { true },
-        onCommandPosted: ((TimeInterval) -> Void)? = nil
+        onCommandPosted: ((TimeInterval) -> Void)? = nil,
+        onReadTimeout: (() -> Void)? = nil
     ) async -> TextDeliveryResult {
         guard isOutputValid() else { return .cancelled }
         self.log("delivery_policy keepTranscript=\(preserveTranscriptOnClipboard) auditSchema=1")
@@ -778,6 +791,7 @@ final class PasteDeliveryCoordinator {
             shouldKeepTranscript: preserveTranscriptOnClipboard,
             isOutputValid: isOutputValid,
             commandPostedAt: commandPostedAt,
+            onReadTimeout: onReadTimeout,
             pipelineID: DebugLogger.pipelineID,
             readAt: nil,
             settlementTask: nil
@@ -911,6 +925,7 @@ final class PasteDeliveryCoordinator {
             return
         }
 
+        if readTimedOut, lease.isOutputValid() { lease.onReadTimeout?() }
         let restoreStartedAt = ProcessInfo.processInfo.systemUptime
         // A late Cmd+V can still be queued in the target. Restoring the old
         // clipboard now would paste unrelated content. Materialize the promised

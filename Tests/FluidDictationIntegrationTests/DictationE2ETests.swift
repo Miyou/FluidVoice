@@ -255,7 +255,7 @@ final class DictationE2ETests: XCTestCase {
         )
 
         XCTAssertEqual(state.replacements.count, 1)
-        XCTAssertEqual(state.replacements.first?.triggers, ["fluid voice", "fluid boys"])
+        XCTAssertEqual(state.replacements.first?.triggers, ["Fluid Voice", "FLUID BOYS"])
         XCTAssertEqual(state.replacements.first?.replacement, "FluidVoice")
         XCTAssertEqual(state.customWords.map(\.text), ["FluidVoice", "Barath"])
         XCTAssertEqual(state.customWords.map(\.weight), [10.0, 10.0])
@@ -1948,6 +1948,11 @@ extension DictationE2ETests {
             XCTAssertNil(settings.selectedModel)
             XCTAssertEqual(settings.commandModeSelectedProviderID, "")
             XCTAssertNil(settings.commandModeSelectedModel)
+            settings.commandModeSelectedProviderID = "apple-intelligence"
+            settings.commandModeSelectedModel = "System Language Model"
+            settings.purgeRetiredAppleIntelligenceState()
+            XCTAssertEqual(settings.commandModeSelectedProviderID, "apple-intelligence")
+            XCTAssertEqual(settings.commandModeSelectedModel, "System Language Model")
             XCTAssertEqual(settings.rewriteModeSelectedProviderID, "")
             XCTAssertNil(settings.rewriteModeSelectedModel)
             XCTAssertNil(settings.availableModelsByProvider["apple-intelligence"])
@@ -2247,17 +2252,51 @@ extension DictationE2ETests {
                 self.selectedModelByProviderKey,
                 self.selectedProviderIDKey,
                 self.rewriteModeLinkedToGlobalKey,
+                self.rewriteModeSelectedProviderIDKey,
+                self.rewriteModeSelectedModelKey,
+                self.commandModeLinkedToGlobalKey,
             ]
         ) {
             let settings = SettingsStore.shared
-            settings.rewriteModeLinkedToGlobal = true
+            settings.commandModeLinkedToGlobal = false
+            settings.rewriteModeLinkedToGlobal = false
+            settings.rewriteModeSelectedProviderID = "lmstudio"
+            settings.rewriteModeSelectedModel = "local-edit-model"
             settings.selectedProviderID = "lmstudio"
             settings.availableModelsByProvider = ["lmstudio": ["local-edit-model"]]
-            settings.selectedModelByProvider = ["lmstudio": "local-edit-model"]
+            settings.selectedModelByProvider = ["lmstudio": "dictation-model"]
 
             XCTAssertEqual(settings.availableModels(for: "lmstudio", task: .edit), ["local-edit-model"])
             XCTAssertEqual(settings.effectiveRewriteModeProviderID, "lmstudio")
             XCTAssertEqual(settings.effectiveRewriteModeSelectedModel, "local-edit-model")
+            settings.selectedProviderID = "openai"
+            XCTAssertEqual(settings.effectiveRewriteModeProviderID, "lmstudio")
+            XCTAssertEqual(settings.effectiveRewriteModeSelectedModel, "local-edit-model")
+        }
+    }
+
+    func testBasicDictationDoesNotClearTheLegacyEditProviderOnMigration() {
+        self.withRestoredDefaults(
+            keys: [
+                self.availableModelsByProviderKey,
+                self.rewriteModeLinkedToGlobalKey,
+                self.rewriteModeSelectedProviderIDKey,
+                self.rewriteModeSelectedModelKey,
+                self.dictationPromptOffKey,
+                self.selectedDictationPromptIDKey,
+            ]
+        ) {
+            let settings = SettingsStore.shared
+            settings.setDictationPromptSelection(.off, for: .primary)
+            settings.rewriteModeLinkedToGlobal = true
+            settings.rewriteModeSelectedProviderID = "lmstudio"
+            settings.rewriteModeSelectedModel = "local-edit-model"
+            settings.availableModelsByProvider = ["lmstudio": ["local-edit-model"]]
+            settings.makeEditModeIndependentIfNeeded()
+            XCTAssertFalse(settings.rewriteModeLinkedToGlobal)
+            XCTAssertEqual(settings.effectiveRewriteModeProviderID, "lmstudio")
+            XCTAssertEqual(settings.effectiveRewriteModeSelectedModel, "local-edit-model")
+            XCTAssertEqual(settings.dictationPromptSelection(for: .primary), .off)
         }
     }
 
@@ -3187,7 +3226,7 @@ final class OverlayFailureStateTests: XCTestCase {
             for: AIProcessingError.missingAPIKey(provider: "OpenAI")
         )
 
-        XCTAssertEqual(message, "API key not set for OpenAI. Open AI Providers to configure a provider.")
+        XCTAssertEqual(message, "API key not set for OpenAI. Open AI Settings to configure a provider.")
     }
 
     func testCustomNonRetryableMessage() {

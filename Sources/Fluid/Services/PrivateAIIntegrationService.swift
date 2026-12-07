@@ -12,7 +12,7 @@ actor PrivateAIIntegrationService {
         PrivateAIProviderFeature.shared.localModelPathDefaultsKey
     }
 
-    struct RuntimeConfiguration: Sendable, Equatable {
+    struct RuntimeConfiguration: Equatable {
         let selectedProviderID: String
         let providerKey: String
         let baseURL: String
@@ -24,7 +24,7 @@ actor PrivateAIIntegrationService {
         let contextTokenLimit: Int
     }
 
-    struct AppContext: Sendable, Equatable {
+    struct AppContext: Equatable {
         let appName: String
         let bundleID: String
         let windowTitle: String
@@ -34,9 +34,16 @@ actor PrivateAIIntegrationService {
         // Absence means no screen context was read.
         // swiftlint:disable:next discouraged_optional_collection
         var screenText: [String]? = nil
+        /// The text an Edit Mode instruction applies to, when any was selected.
+        var selectedText: String? = nil
+        // The front window, for Edit Mode models that read it.
+        // swiftlint:disable:next discouraged_optional_collection
+        var windowLines: [EditModeWindowLine]? = nil
+        /// Signs what Edit Mode writes.
+        var userDisplayName: String? = nil
     }
 
-    struct EnhancementResult: Sendable, Equatable {
+    struct EnhancementResult: Equatable {
         let outputText: String
         let backendKind: String?
         let latencyMilliseconds: Int?
@@ -55,7 +62,7 @@ actor PrivateAIIntegrationService {
         }
     }
 
-    struct LoadedModelState: Sendable, Equatable {
+    struct LoadedModelState: Equatable {
         let modelID: String
         let state: PrivateAIRuntimeState
         let message: String?
@@ -115,6 +122,11 @@ actor PrivateAIIntegrationService {
 
     nonisolated static var modelDirectoryURL: URL {
         provider.modelDirectoryURL
+    }
+
+    /// The local model Edit Mode runs on. Dictation's model choice never changes it.
+    nonisolated static var editModel: PrivateAIRegisteredModel? {
+        PrivateAIModelRegistry.modelIDs(for: .edit).first.flatMap { PrivateAIModelRegistry.model(id: $0) }
     }
 
     nonisolated static func expectedLocalModelURL(for model: PrivateAIRegisteredModel) -> URL {
@@ -381,6 +393,11 @@ actor PrivateAIIntegrationService {
         _ = try? await Self.modelActivity { await Self.provider.prewarmDictation() }
     }
 
+    func prewarmEdit() async {
+        guard !Task.isCancelled, let model = Self.editModel else { return }
+        _ = try? await Self.modelActivity(modelID: model.id) { await Self.provider.prewarmEdit() }
+    }
+
     func unloadCachedRuntime(reason: String = "manual") async {
         let token: UUID
         do {
@@ -453,7 +470,7 @@ actor PrivateAIIntegrationService {
         runtime: RuntimeConfiguration,
         context: AppContext
     ) async throws -> EnhancementResult {
-        try await Self.modelActivity {
+        try await Self.modelActivity(modelID: runtime.model) {
             try await Self.provider.rewrite(
                 inputText,
                 systemPrompt: systemPrompt,
@@ -475,9 +492,18 @@ private struct PrivateAIModelRemovalError: LocalizedError {
 private struct UnavailableAIIntegrationShim: PrivateAIIntegrationProviding {
     static let shared = UnavailableAIIntegrationShim()
 
-    var configuredModelID: String { PrivateAIModelRegistry.defaultModelID }
-    var selectedModel: PrivateAIRegisteredModel { PrivateAIModelRegistry.defaultModel }
-    var configuredLocalModelPath: String? { nil }
+    var configuredModelID: String {
+        PrivateAIModelRegistry.defaultModelID
+    }
+
+    var selectedModel: PrivateAIRegisteredModel {
+        PrivateAIModelRegistry.defaultModel
+    }
+
+    var configuredLocalModelPath: String? {
+        nil
+    }
+
     var modelDirectoryURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
             .first?
@@ -490,14 +516,21 @@ private struct UnavailableAIIntegrationShim: PrivateAIIntegrationProviding {
             .appendingPathComponent("Models", isDirectory: true)
     }
 
-    var isLocalRuntimeConfigured: Bool { false }
+    var isLocalRuntimeConfigured: Bool {
+        false
+    }
 
     func expectedLocalModelURL(for model: PrivateAIRegisteredModel) -> URL {
         PrivateAIModelRegistry.localModelURL(for: model, directoryURL: self.modelDirectoryURL)
     }
 
-    func localModelPath(for _: PrivateAIRegisteredModel) -> String? { nil }
-    func isModelInstalled(_: PrivateAIRegisteredModel) -> Bool { false }
+    func localModelPath(for _: PrivateAIRegisteredModel) -> String? {
+        nil
+    }
+
+    func isModelInstalled(_: PrivateAIRegisteredModel) -> Bool {
+        false
+    }
 
     func prepareModel(
         _: PrivateAIRegisteredModel,
@@ -506,7 +539,9 @@ private struct UnavailableAIIntegrationShim: PrivateAIIntegrationProviding {
         throw PrivateAIUnavailableError()
     }
 
-    func shouldHandleDictation(model _: String) -> Bool { false }
+    func shouldHandleDictation(model _: String) -> Bool {
+        false
+    }
 
     func status(for _: PrivateAIIntegrationService.RuntimeConfiguration) async -> PrivateAIStatus {
         PrivateAIStatus(
@@ -515,7 +550,9 @@ private struct UnavailableAIIntegrationShim: PrivateAIIntegrationProviding {
         )
     }
 
-    func loadedModelState() async -> PrivateAIIntegrationService.LoadedModelState? { nil }
+    func loadedModelState() async -> PrivateAIIntegrationService.LoadedModelState? {
+        nil
+    }
 
     func loadModel(_: PrivateAIRegisteredModel) async throws -> PrivateAIStatus {
         throw PrivateAIUnavailableError()
@@ -533,6 +570,37 @@ private struct UnavailableAIIntegrationShim: PrivateAIIntegrationProviding {
             outputText: inputText,
             backendKind: nil,
             latencyMilliseconds: nil
+        )
+    }
+}
+
+/// Accept the current provider bridge's name without changing existing callers or stored settings.
+extension PrivateAIIntegrationService.RuntimeConfiguration {
+    var usesBoost: Bool {
+        self.usesFluid1Boost
+    }
+
+    init(
+        selectedProviderID: String,
+        providerKey: String,
+        baseURL: String,
+        model: String,
+        apiKey: String,
+        localModelPath: String?,
+        usesStablePromptPrefixKVCache: Bool,
+        usesBoost: Bool,
+        contextTokenLimit: Int
+    ) {
+        self.init(
+            selectedProviderID: selectedProviderID,
+            providerKey: providerKey,
+            baseURL: baseURL,
+            model: model,
+            apiKey: apiKey,
+            localModelPath: localModelPath,
+            usesStablePromptPrefixKVCache: usesStablePromptPrefixKVCache,
+            usesFluid1Boost: usesBoost,
+            contextTokenLimit: contextTokenLimit
         )
     }
 }

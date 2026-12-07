@@ -6,7 +6,9 @@ enum MeetingSettingsSection: String, CaseIterable, Identifiable {
     case automation = "Automation & storage"
     case integrations = "Integrations"
 
-    var id: String { self.rawValue }
+    var id: String {
+        self.rawValue
+    }
 
     var symbol: String {
         switch self {
@@ -20,7 +22,7 @@ enum MeetingSettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .recording: "Choose your audio sources and transcript language."
         case .automation: "Choose when to see a recording prompt and how long to keep audio."
-        case .integrations: "Connect your meeting notes to the AI assistants you already use."
+        case .integrations: "Connect your calendar and the AI assistants you already use."
         }
     }
 }
@@ -50,7 +52,7 @@ struct MeetingRecordingSettingsSheet: View {
     @State private var openedDraft: MeetingTranscriptionSetupDraft
     @State private var openedRetentionPolicy: MeetingAudioRetentionPolicy
 
-    // Keeps the existing sheet's bindings and callbacks together at its presentation boundary.
+    /// Keeps the existing sheet's bindings and callbacks together at its presentation boundary.
     init(
         draft: Binding<MeetingTranscriptionSetupDraft>,
         retentionPolicy: Binding<MeetingAudioRetentionPolicy>,
@@ -99,7 +101,7 @@ struct MeetingRecordingSettingsSheet: View {
     private var canSave: Bool {
         guard VoiceEngineLanguageCatalog.parakeetV3LanguageIDs.contains(self.draft.languageCode) else { return false }
         guard self.microphones.contains(where: { $0.id == self.draft.selectedMicrophoneID }) else { return false }
-        return self.draft.mode == .inRoom
+        return self.draft.mode == .systemAudio
             || self.draft.usesAutomaticApplication
             || self.applications.contains { $0.id == self.draft.selectedApplicationID }
     }
@@ -125,7 +127,7 @@ struct MeetingRecordingSettingsSheet: View {
             HStack(spacing: 0) {
                 self.sectionRail
                 Divider()
-                ScrollView {
+                FluidScrollView {
                     VStack(alignment: .leading, spacing: self.theme.metrics.spacing.xl) {
                         self.sectionHeading
                         switch self.selectedSection {
@@ -224,31 +226,13 @@ struct MeetingRecordingSettingsSheet: View {
         VStack(alignment: .leading, spacing: self.theme.metrics.spacing.xl) {
             FluidManagementGroup(title: "Audio sources") {
                 VStack(spacing: 0) {
-                    MeetingAdaptiveSetupRow(
-                        title: "Meeting type",
-                        detail: self.draft.mode == .onlineCall ? "Meeting app and microphone." : "Microphone only."
-                    ) {
-                        Menu {
-                            Picker("Meeting type", selection: self.$draft.mode) {
-                                Text("Online call").tag(MeetingCaptureMode.onlineCall)
-                                Text("In-room").tag(MeetingCaptureMode.inRoom)
-                            }
-                            .pickerStyle(.inline)
-                        } label: {
-                            Text(self.draft.mode == .onlineCall ? "Online call" : "In-room")
-                        }
-                        .fluidDropdownStyle(fillsWidth: true)
-                        .accessibilityLabel("Default meeting type")
-                    }
-
-                    if self.draft.mode == .onlineCall {
-                        Divider()
+                    Group {
                         MeetingAdaptiveSetupRow(
                             title: "Meeting audio",
-                            detail: "Automatic follows the detected call."
+                            detail: "Saved for future recordings. Automatic captures all computer audio, including music and notifications."
                         ) {
                             Menu {
-                                self.applicationMenuEntry(title: "Automatic", id: nil)
+                                self.applicationMenuEntry(title: "Automatic · all computer audio + mic", id: nil)
                                 ForEach(self.meetingApplications) { option in
                                     self.applicationMenuEntry(title: self.applicationDisplayName(option), id: option.id)
                                 }
@@ -342,6 +326,7 @@ struct MeetingRecordingSettingsSheet: View {
             get: { self.draft.usesAutomaticApplication ? nil : self.draft.selectedApplicationID },
             set: {
                 self.draft.applicationSelectionWasEdited = true
+                self.draft.mode = $0 == nil ? .systemAudio : .onlineCall
                 self.draft.usesAutomaticApplication = $0 == nil
                 self.draft.selectedApplicationID = $0
                 self.draft.preferredApplicationBundleIdentifier = self.applications.first(where: { $0.id == self.draft.selectedApplicationID })?.identity.bundleIdentifier
@@ -350,15 +335,12 @@ struct MeetingRecordingSettingsSheet: View {
     }
 
     private func applicationMenuEntry(title: String, id: String?) -> some View {
-        Button {
-            self.applicationSelection.wrappedValue = id
-        } label: {
-            if self.applicationSelection.wrappedValue == id {
-                Label(title, systemImage: "checkmark")
-            } else {
-                Text(title)
-            }
-        }
+        MeetingApplicationMenuEntry(
+            title: title,
+            icon: self.applications.first(where: { $0.id == id })?.icon,
+            selected: self.applicationSelection.wrappedValue == id,
+            systemImage: id == nil ? "wand.and.stars" : "app"
+        ) { self.applicationSelection.wrappedValue = id }
     }
 
     private var meetingApplications: [MeetingApplicationOption] {
@@ -416,7 +398,7 @@ struct MeetingRecordingSettingsSheet: View {
                     ) {
                         Toggle("Detect meetings automatically", isOn: self.$draft.autoDetectEnabled)
                             .labelsHidden()
-                            .toggleStyle(.switch)
+                            .fluidSwitch()
                             .meetingHoverFeedback()
                             .accessibilityLabel("Detect meetings automatically")
                     }
@@ -430,7 +412,7 @@ struct MeetingRecordingSettingsSheet: View {
                         ) {
                             Toggle("Include browser meetings", isOn: self.$draft.browserDetectionEnabled)
                                 .labelsHidden()
-                                .toggleStyle(.switch)
+                                .fluidSwitch()
                                 .meetingHoverFeedback()
                                 .accessibilityLabel("Also check browser tabs")
                         }
@@ -482,6 +464,8 @@ struct MeetingRecordingSettingsSheet: View {
 
     private var integrationSettings: some View {
         VStack(alignment: .leading, spacing: self.theme.metrics.spacing.xl) {
+            MeetingCalendarSettings()
+
             MeetingAgentIntegrations()
 
             Label("A meeting an agent reads is sent to that agent.", systemImage: "lock.fill")

@@ -2,24 +2,22 @@ import Foundation
 
 /// Allowed analytics event names.
 enum AnalyticsEvent: String {
+    /// Only queued by older versions; still read so their buffered rows keep the weekly hold.
     case activeUser = "active_user"
-    case usageDailySummary = "usage_daily_summary"
-    case modelUsageDailySummary = "model_usage_daily_summary"
-    case insertionLatencyDailySummary = "insertion_latency_daily_summary"
+    case dailySummary = "daily_summary"
     case onboardingStarted = "onboarding_started"
     case onboardingStepViewed = "onboarding_step_viewed"
     case onboardingStepCompleted = "onboarding_step_completed"
     case onboardingCompleted = "onboarding_completed"
     case onboardingTryoutFinished = "onboarding_tryout_finished"
-    case modelDownloadStarted = "model_download_started"
     case modelDownloadFinished = "model_download_finished"
     case dictationPerformanceDailySummary = "dictation_performance_daily_summary"
 }
 
 enum AnalyticsBuildPolicy {
-    // Release artifacts identify the beta cohort in their installed version
-    // (e.g. 1.6.10-beta.1). The updater preference only selects future updates;
-    // enabling it on a stable installation must not turn on beta telemetry.
+    /// Release artifacts identify the beta cohort in their installed version
+    /// (e.g. 1.6.10-beta.1). The updater preference only selects future updates;
+    /// enabling it on a stable installation must not turn on beta telemetry.
     static func automaticallyCollectsDictationPerformance(appVersion: String) -> Bool {
         appVersion
             .lowercased()

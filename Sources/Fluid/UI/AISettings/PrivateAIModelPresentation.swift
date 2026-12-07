@@ -5,7 +5,10 @@ enum PrivateAIUpcomingModel: String, CaseIterable, Identifiable {
     case quad = "preview-upcoming-quad"
     case multilingual = "preview-upcoming-multilingual"
 
-    var id: String { self.rawValue }
+    var id: String {
+        self.rawValue
+    }
+
     var title: String {
         switch self {
         case .quad: "Fluid 1 Quad"
@@ -22,7 +25,7 @@ enum PrivateAIUpcomingModel: String, CaseIterable, Identifiable {
 }
 
 /// Customer-facing copy only. Registry IDs, downloads, and runtime settings remain authoritative.
-struct PrivateAIModelPresentation {
+struct PrivateAIModelPresentation: Codable, Hashable {
     let summary: String
     let useCase: String
     var language: String = "On-device"
@@ -31,6 +34,8 @@ struct PrivateAIModelPresentation {
     var speed: Int?
     /// A small label above the name, such as "Research preview".
     var badge: String?
+    var shortName: String?
+    var analyticsLabel: String?
 
     static func forModel(id: String) -> Self {
         switch id {
@@ -44,8 +49,7 @@ struct PrivateAIModelPresentation {
                 useCase: "Our best cleanup model yet",
                 language: "English, German, Spanish, French, Portuguese",
                 intelligence: 5,
-                speed: 4,
-                badge: "Research preview"
+                speed: 4
             )
         case "fluid-1":
             Self(summary: "The original Fluid model", useCase: "Will be deprecated soon. Cleanup and formatting across languages.", language: "Multilingual", intelligence: 4, speed: 2)

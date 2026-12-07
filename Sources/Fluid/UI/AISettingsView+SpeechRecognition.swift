@@ -39,7 +39,7 @@ extension VoiceEngineSettingsView {
                             )
                     )
 
-                ScrollView(.vertical, showsIndicators: false) {
+                FluidScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 6) {
                             Image(systemName: "info.circle")
@@ -105,7 +105,7 @@ extension VoiceEngineSettingsView {
                                 Text(hasActiveModel ? "Other Models" : "Available Models")
                                     .font(self.theme.typography.sectionTitle)
                                     .foregroundStyle(self.voiceEngineTitleText)
-                                VStack(spacing: 8) {
+                                LazyVStack(spacing: 8) {
                                     ForEach(otherModels) { model in
                                         self.speechModelCard(for: model)
                                     }
@@ -356,9 +356,11 @@ extension VoiceEngineSettingsView {
                     .controlSize(.small)
                     .disabled(self.viewModel.isCancellingModelDownload)
                 }
-            } else if (self.viewModel.asr.isDownloadingModel
-                || self.viewModel.asr.isLoadingModel
-                || self.viewModel.asr.isCancellingModelPreparation)
+            } else if (
+                self.viewModel.asr.isDownloadingModel
+                    || self.viewModel.asr.isLoadingModel
+                    || self.viewModel.asr.isCancellingModelPreparation
+            )
                 && isConfiguredActive
                 && !self.viewModel.asr.isAsrReady
             {
@@ -598,7 +600,7 @@ extension VoiceEngineSettingsView {
 
             Divider()
 
-            ScrollView(.vertical, showsIndicators: true) {
+            FluidScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(self.filteredAppleSpeechLocaleOptions) { option in
                         Button {
@@ -673,7 +675,7 @@ extension VoiceEngineSettingsView {
 
             Divider()
 
-            ScrollView(.vertical, showsIndicators: true) {
+            FluidScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if self.normalizedWhisperLanguageSearchText.isEmpty ||
                         "automatic".contains(self.normalizedWhisperLanguageSearchText)
@@ -767,7 +769,7 @@ extension VoiceEngineSettingsView {
     }
 
     private var nemotronLanguagePickerPopover: some View {
-        ScrollView(.vertical, showsIndicators: true) {
+        FluidScrollView(.vertical, showsIndicators: true) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(SettingsStore.NemotronLanguage.allCases) { language in
                     Button {
@@ -865,9 +867,11 @@ extension VoiceEngineSettingsView {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8)
-            .fill(self.theme.palette.cardBackground.opacity(0.8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(self.theme.palette.cardBorder.opacity(0.5), lineWidth: 1)))
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(self.theme.palette.cardBackground.opacity(0.8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(self.theme.palette.cardBorder.opacity(0.5), lineWidth: 1))
+        )
     }
 
     // MARK: - Speech Model Logo View

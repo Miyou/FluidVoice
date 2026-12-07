@@ -46,23 +46,29 @@ extension AIEnhancementSettingsView {
 
     // MARK: - AI Configuration Card
 
-    @ViewBuilder var aiConfigurationCard: some View {
-        if self.selectedConfigurationSection == .providers, PrivateAIProviderFeature.shared.isAvailable {
-            VStack(alignment: .leading, spacing: self.theme.metrics.spacing.xl) {
-                FluidIntelligenceLiveSection(
-                    controller: self.privateAIController,
-                    backendID: self.settings.privateAIBackendPreference.rawValue,
-                    isPrimary: self.primaryDefaultProviderID == PrivateAIProviderFeature.shared.providerID,
-                    isVerified: self.isPrivateAIModelVerified(self.privateAIController.selectedPrivateAIModel),
-                    makePrimary: { self.makePrimaryDefaultProvider(PrivateAIProviderFeature.shared.providerID, isPrivateAI: true) }
-                ) {
-                    self.privateAIManagementSettings(isBusy: self.privateAIController.isBusy)
+    var aiConfigurationCard: some View {
+        VStack(alignment: .leading, spacing: AISettingsLayout.stylesSectionSpacing) {
+            if self.selectedConfigurationSection == .providers, PrivateAIProviderFeature.shared.isAvailable {
+                VStack(alignment: .leading, spacing: self.theme.metrics.spacing.xl) {
+                    FluidIntelligenceLiveSection(
+                        controller: self.privateAIController,
+                        backendID: self.settings.privateAIBackendPreference.rawValue,
+                        isPrimary: self.primaryDefaultProviderID == PrivateAIProviderFeature.shared.providerID,
+                        isVerified: self.isPrivateAIModelVerified(self.privateAIController.selectedPrivateAIModel),
+                        makePrimary: { self.makePrimaryDefaultProvider(PrivateAIProviderFeature.shared.providerID, isPrivateAI: true) }
+                    ) {
+                        self.privateAIManagementSettings(isBusy: self.privateAIController.isBusy)
+                    }
+                    self.addedExternalProvidersSection
                 }
-                self.addedExternalProvidersSection
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                self.legacyAIConfigurationCard
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            self.legacyAIConfigurationCard
+            if self.selectedConfigurationSection == .providers {
+                Divider()
+                self.editModeSection
+            }
         }
     }
 
@@ -403,7 +409,7 @@ extension AIEnhancementSettingsView {
             )
 
             ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: false) {
+                FluidScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 6) {
                         ForEach(filteredItems) { item in
                             self.providerCard(item)
@@ -502,7 +508,7 @@ extension AIEnhancementSettingsView {
         let color: Color
     }
 
-    // Use cached provider items from ViewModel for scroll performance
+    /// Use cached provider items from ViewModel for scroll performance
     private var verifiedProviderItems: [ProviderItem] {
         self.viewModel.cachedVerifiedProviderItems.filter {
             !PrivateAIProviderFeature.shared.isAvailable || $0.id != PrivateAIProviderFeature.shared.providerID
@@ -521,7 +527,6 @@ extension AIEnhancementSettingsView {
 
     /// Shared companion button for provider picker rows — identical size/style everywhere.
     /// Uses a fixed square frame so icon-only buttons don't get horizontal padding from CompactButtonStyle.
-    @ViewBuilder
     func companionIconButton(
         systemName: String,
         help: String,
@@ -537,7 +542,6 @@ extension AIEnhancementSettingsView {
     }
 
     /// Shared companion button with loading state — for refresh buttons.
-    @ViewBuilder
     func companionIconButton(
         isRefreshing: Bool,
         disabled: Bool = false,
@@ -811,8 +815,7 @@ extension AIEnhancementSettingsView {
                 .frame(width: 124, alignment: .leading)
 
             Toggle("", isOn: self.privateAIPrefixCacheBinding)
-                .toggleStyle(.switch)
-                .controlSize(.mini)
+                .fluidSwitch()
                 .labelsHidden()
                 .disabled(isBusy)
                 .help("Keeps Fluid-1 ready so your first dictation finishes sooner.")
@@ -874,8 +877,7 @@ extension AIEnhancementSettingsView {
                 .frame(width: 124, alignment: .leading)
 
             Toggle("", isOn: self.privateAIBoostBinding)
-                .toggleStyle(.switch)
-                .controlSize(.mini)
+                .fluidSwitch()
                 .labelsHidden()
                 .disabled(isBusy)
                 .help("Uses extra local acceleration so Fluid-1 finishes faster.")
@@ -1788,8 +1790,8 @@ extension AIEnhancementSettingsView {
         self.viewModel.connectionStatus = self.viewModel.connectionStatus(for: providerID)
     }
 
-    // Match the main shortcut's routing without reading API keys or resolving an
-    // app-specific override in the view. Merely opening Manage never selects it.
+    /// Match the main shortcut's routing without reading API keys or resolving an
+    /// app-specific override in the view. Merely opening Manage never selects it.
     private var primaryDefaultProviderID: String {
         let selection = self.viewModel.dictationPromptSelection(for: .primary)
         return DictationDefaultProvider.providerID(
@@ -1876,7 +1878,7 @@ extension AIEnhancementSettingsView {
                         Divider()
                         FluidManagementRow(title: "Faster first result", detail: "Keep the model ready between dictations.") {
                             Toggle("Faster first result", isOn: self.privateAIPrefixCacheBinding)
-                                .labelsHidden().toggleStyle(.switch).disabled(isBusy)
+                                .labelsHidden().fluidSwitch().disabled(isBusy)
                         }
                         Divider()
                         FluidManagementRow(title: "Free memory when idle", detail: "Experimental. Unloads the model after a quiet period and reloads it as you start speaking.") {
@@ -1891,7 +1893,7 @@ extension AIEnhancementSettingsView {
                             Divider()
                             FluidManagementRow(title: "Faster results", detail: "Extra local acceleration. Uses more memory.") {
                                 Toggle("Faster results", isOn: self.privateAIBoostBinding)
-                                    .labelsHidden().toggleStyle(.switch).disabled(isBusy)
+                                    .labelsHidden().fluidSwitch().disabled(isBusy)
                             }
                         }
                     }
@@ -2207,9 +2209,13 @@ extension AIEnhancementSettingsView {
                     }
                 }
                 .fluidButton(.glass, size: .compact)
-                .disabled(!isBuiltIn &&
-                    (self.viewModel.editProviderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                        self.viewModel.editProviderBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                .disabled(
+                    !isBuiltIn &&
+                        (
+                            self.viewModel.editProviderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                self.viewModel.editProviderBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        )
+                )
 
                 Button("Cancel") {
                     self.viewModel.clearEditProviderDraft()
@@ -2272,11 +2278,13 @@ extension AIEnhancementSettingsView {
         }
         .font(.fluidSystem(.caption)).foregroundStyle(Color.fluidGreen)
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.fluidGreen.opacity(0.15))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(
-                Color.fluidGreen.opacity(0.3),
-                lineWidth: 1
-            )))
+        .background(
+            RoundedRectangle(cornerRadius: 8).fill(Color.fluidGreen.opacity(0.15))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(
+                    Color.fluidGreen.opacity(0.3),
+                    lineWidth: 1
+                ))
+        )
     }
 
     var appleIntelligenceModelRow: some View {
@@ -2381,8 +2389,7 @@ extension AIEnhancementSettingsView {
 
             HStack(spacing: 16) {
                 Toggle("", isOn: self.$viewModel.editingReasoningEnabled)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
+                    .fluidSwitch()
                 Text(self.viewModel.editingReasoningEnabled ? "Enabled" : "Disabled")
                     .font(.fluidSystem(.caption))
                     .foregroundStyle(self.viewModel.editingReasoningEnabled ? self.theme.palette.accent : .secondary)
@@ -2542,9 +2549,13 @@ extension AIEnhancementSettingsView {
                 }
                 .fluidCompactButton(isReady: true)
                 .frame(minWidth: AISettingsLayout.primaryActionMinWidth, minHeight: AISettingsLayout.controlHeight)
-                .disabled(self.viewModel.isTestingConnection || self.viewModel.isModelVerified(for: self.viewModel.selectedProviderID) ||
-                    (!self.viewModel.isLocalEndpoint(self.viewModel.openAIBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)) &&
-                        selectedProviderAPIKey.isEmpty))
+                .disabled(
+                    self.viewModel.isTestingConnection || self.viewModel.isModelVerified(for: self.viewModel.selectedProviderID) ||
+                        (
+                            !self.viewModel.isLocalEndpoint(self.viewModel.openAIBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)) &&
+                                selectedProviderAPIKey.isEmpty
+                        )
+                )
             }
 
             // Connection Status Display
@@ -2628,8 +2639,10 @@ extension AIEnhancementSettingsView {
                 }
                 .fluidButton(.glass, size: .compact)
                 .frame(minWidth: AISettingsLayout.actionMinWidth, minHeight: AISettingsLayout.controlHeight)
-                .disabled(!self.viewModel.isLocalEndpoint(self.viewModel.openAIBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)) &&
-                    self.viewModel.newProviderApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(
+                    !self.viewModel.isLocalEndpoint(self.viewModel.openAIBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)) &&
+                        self.viewModel.newProviderApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                )
             }
         }
         .padding()

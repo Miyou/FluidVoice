@@ -10,7 +10,10 @@ import SwiftUI
 
 struct RecordingView: View {
     @EnvironmentObject var appServices: AppServices
-    private var asr: ASRService { self.appServices.asr }
+    private var asr: ASRService {
+        self.appServices.asr
+    }
+
     @Environment(\.theme) private var theme
     @Binding var appear: Bool
 
@@ -18,7 +21,7 @@ struct RecordingView: View {
     let startRecording: () -> Void
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
+        FluidScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 14) {
                 // Hero Header Card
                 ThemedCard(style: .standard) {

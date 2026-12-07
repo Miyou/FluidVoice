@@ -3,7 +3,9 @@ import CryptoKit
 import Foundation
 
 extension SettingsStore {
-    private var commandModeLinkedToGlobalKey: String { "CommandModeLinkedToGlobal" }
+    private var commandModeLinkedToGlobalKey: String {
+        "CommandModeLinkedToGlobal"
+    }
 
     var commandModeLinkedToGlobal: Bool {
         get {
@@ -69,17 +71,20 @@ extension SettingsStore {
             return "Command Mode needs a chat model. The selected model is not supported by the chat/completions endpoint."
         }
 
+        if providerID == AppleIntelligenceAvailability.providerID { return AppleIntelligenceAvailability.unavailableReason }
+
         guard self.isCommandModeProviderVerified(providerID) else {
             if self.commandModeLinkedToGlobal {
-                return "Command Mode needs a verified chat provider. Choose a verified model, or verify a provider in AI Providers."
+                return "Command Mode needs a verified chat provider. Choose a verified model, or verify a provider in AI Settings."
             }
-            return "Command Mode needs a verified chat provider. Verify this provider in AI Providers before using Command Mode."
+            return "Command Mode needs a verified chat provider. Verify this provider in AI Settings before using Command Mode."
         }
 
         return nil
     }
 
     func commandModeModels(for providerID: String) -> [String] {
+        if providerID == AppleIntelligenceAvailability.providerID { return [AppleIntelligenceAvailability.modelID] }
         let canonicalKey = ModelRepository.shared.providerKey(for: providerID)
         let keys = [canonicalKey] + ModelRepository.shared.providerKeys(for: providerID).filter { $0 != canonicalKey }.sorted()
         let storedList = keys.lazy
@@ -102,7 +107,7 @@ extension SettingsStore {
     }
 
     /// Build on presentation/catalog events, not while rendering rows. Credentials use the existing process cache.
-    func commandModeModelCatalog() -> [CommandModelOption] {
+    func commandModeModelCatalog(includeAppleIntelligence: Bool = false) -> [CommandModelOption] {
         let apiKeys = self.providerAPIKeys
         let providers = ModelRepository.shared.builtInProvidersList() + self.savedProviders.map { (id: $0.id, name: $0.name) }
         var seenProviders = Set<String>()
@@ -114,6 +119,7 @@ extension SettingsStore {
                   seenProviders.insert(key).inserted,
                   self.isCommandModeProviderVerified(providerID, apiKeys: apiKeys) else { continue }
             var seenModels = Set<String>()
+            let baseURL = self.commandModeProviderBaseURL(for: providerID)
             for rawModel in self.commandModeModels(for: providerID) {
                 let model = rawModel.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !model.isEmpty, !self.isUnsupportedCommandModeModel(model), seenModels.insert(model).inserted else { continue }
@@ -121,9 +127,19 @@ extension SettingsStore {
                     providerID: providerID,
                     providerName: provider.name,
                     modelID: model,
-                    displayName: ModelDisplayName.forID(model)
+                    displayName: ModelDisplayName.forID(model),
+                    doesAcceptImages: ModelImageSupport.shared.isSupported(model, baseURL: baseURL)
                 ))
             }
+        }
+        if includeAppleIntelligence, AppleIntelligenceAvailability.isAvailable {
+            options.append(CommandModelOption(
+                providerID: AppleIntelligenceAvailability.providerID,
+                providerName: "Apple Intelligence",
+                modelID: AppleIntelligenceAvailability.modelID,
+                displayName: AppleIntelligenceAvailability.modelID,
+                doesAcceptImages: false
+            ))
         }
         return options
     }
@@ -132,7 +148,7 @@ extension SettingsStore {
     @discardableResult
     func selectCommandModeModel(_ option: CommandModelOption) -> Bool {
         let key = ModelRepository.shared.providerKey(for: option.providerID)
-        guard let current = self.commandModeModelCatalog().first(where: {
+        guard let current = self.commandModeModelCatalog(includeAppleIntelligence: true).first(where: {
             ModelRepository.shared.providerKey(for: $0.providerID) == key && $0.modelID == option.modelID
         }) else { return false }
         self.commandModeSelectedProviderID = current.providerID

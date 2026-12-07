@@ -6,17 +6,25 @@ import SwiftUI
 struct DashboardLayout {
     static let inset = FluidPageLayout.inset
     static let gap: CGFloat = 28
-    static let maximumWidth: CGFloat = 1440
     static let actionWidth: CGFloat = 300
     let contentWidth: CGFloat
 
     init(width: CGFloat) {
-        self.contentWidth = max(0, min(width, Self.maximumWidth) - Self.inset * 2)
+        self.contentWidth = max(0, width - Self.inset * 2)
     }
 
-    var hasActionColumn: Bool { self.contentWidth >= 640 + Self.gap + Self.actionWidth }
-    var mainWidth: CGFloat { self.hasActionColumn ? self.contentWidth - Self.gap - Self.actionWidth : self.contentWidth }
-    var hasHorizontalActions: Bool { !self.hasActionColumn && self.contentWidth >= 620 }
+    var hasActionColumn: Bool {
+        self.contentWidth >= 640 + Self.gap + Self.actionWidth
+    }
+
+    var mainWidth: CGFloat {
+        self.hasActionColumn ? self.contentWidth - Self.gap - Self.actionWidth : self.contentWidth
+    }
+
+    var hasHorizontalActions: Bool {
+        !self.hasActionColumn && self.contentWidth >= 620
+    }
+
     func setupColumns(count: Int) -> Int {
         guard count > 0 else { return 1 }
         return self.contentWidth >= CGFloat(count) * 280 + CGFloat(count - 1) * 10 ? count : 1
@@ -29,10 +37,11 @@ struct DashboardLayout {
 }
 
 struct DashboardSetupStatus {
-    enum Requirement: CaseIterable { case voiceModel, microphone, typingAccess }
+    enum Requirement: CaseIterable { case voiceModel, microphone, typingAccess, screenCapture }
     let voiceModelReady: Bool
     let microphoneReady: Bool
     let typingAccessReady: Bool
+    let screenCaptureReady: Bool
 
     var missing: [Requirement] {
         Requirement.allCases.filter {
@@ -40,6 +49,7 @@ struct DashboardSetupStatus {
             case .voiceModel: !self.voiceModelReady
             case .microphone: !self.microphoneReady
             case .typingAccess: !self.typingAccessReady
+            case .screenCapture: !self.screenCaptureReady
             }
         }
     }
@@ -48,7 +58,9 @@ struct DashboardSetupStatus {
 /// Home reuses the history and stats snapshots; no polling or duplicate aggregation.
 struct DashboardView: View {
     @ObservedObject var asr: ASRService
+    @ObservedObject var meetingHistory: MeetingHistorySnapshot
     @Binding var selectedSidebarItem: SidebarItem?
+    @Binding var requestedMeetingRoute: MeetingRoute?
     let accessibilityEnabled: Bool
     let openAccessibilitySettings: () -> Void
     let openFluidIntelligenceDemo: () -> Void
@@ -60,38 +72,70 @@ struct DashboardView: View {
     @ObservedObject private var contentState = NotchContentState.shared
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @StateObject private var recommendations: DashboardRecommendationsController
+    @StateObject private var screenPermission = DictationScreenPermissionController()
+    @State private var screenPermissionRequestTask: Task<Void, Never>?
     @State private var statsOwner = UUID()
     @State private var greeting = "Welcome back."
     @State private var statisticsHovered = false
     @FocusState private var statisticsFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var busy: Bool { self.asr.isRunning || self.asr.isStarting || self.contentState.isProcessing }
-    private var shortcut: String { self.settings.primaryDictationShortcutDisplayString }
+    init(
+        asr: ASRService,
+        meetingHistory: MeetingHistorySnapshot,
+        selectedSidebarItem: Binding<SidebarItem?>,
+        requestedMeetingRoute: Binding<MeetingRoute?>,
+        accessibilityEnabled: Bool,
+        openAccessibilitySettings: @escaping () -> Void,
+        openFluidIntelligenceDemo: @escaping () -> Void,
+        openShortcutSettings: @escaping () -> Void,
+        recommendations: DashboardRecommendationsController? = nil
+    ) {
+        self.asr = asr
+        self.meetingHistory = meetingHistory
+        self._selectedSidebarItem = selectedSidebarItem
+        self._requestedMeetingRoute = requestedMeetingRoute
+        self.accessibilityEnabled = accessibilityEnabled
+        self.openAccessibilitySettings = openAccessibilitySettings
+        self.openFluidIntelligenceDemo = openFluidIntelligenceDemo
+        self.openShortcutSettings = openShortcutSettings
+        self._recommendations = StateObject(wrappedValue: recommendations ?? DashboardRecommendationsController(asr: asr))
+    }
+
+    private var busy: Bool {
+        self.asr.isRunning || self.asr.isStarting || self.contentState.isProcessing
+    }
+
+    private var shortcut: String {
+        self.settings.primaryDictationShortcutDisplayString
+    }
+
+    private var supportsScreenContext: Bool {
+        PrivateAIProviderFeature.shared.isAvailable && CPUArchitecture.isAppleSilicon
+    }
 
     var body: some View {
         GeometryReader { geometry in
             let layout = DashboardLayout(width: geometry.size.width)
             Group {
-                ScrollView {
+                FluidScrollView {
                     VStack(alignment: .leading, spacing: 28) {
                         self.header
-                        self.finishSetup(layout: layout)
+                        self.finishSetup()
                         if layout.hasActionColumn {
                             HStack(alignment: .top, spacing: 28) {
                                 self.mainColumn(layout: layout)
                                     .frame(maxWidth: .infinity)
-                                self.quickActions(horizontal: false)
+                                self.actionColumn(horizontal: false)
                                     .frame(width: DashboardLayout.actionWidth)
                             }
                         } else {
                             self.mainColumn(layout: layout)
-                            self.quickActions(horizontal: layout.hasHorizontalActions)
+                            self.actionColumn(horizontal: layout.hasHorizontalActions)
                         }
                     }
-                    .padding(DashboardLayout.inset)
-                    .frame(maxWidth: DashboardLayout.maximumWidth, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fluidPageContent()
                 }
             }
         }
@@ -103,7 +147,25 @@ struct DashboardView: View {
             let name = NSFullUserName().split(separator: " ").first.map(String.init) ?? ""
             self.greeting = name.isEmpty ? "\(salutation)." : "\(salutation), \(name)."
         }
-        .onDisappear { self.stats.deactivate(self.statsOwner) }
+        .task { if self.supportsScreenContext { await self.screenPermission.refresh() } }
+        .task(id: self.settings.fluidMeetEnabled) {
+            if self.settings.fluidMeetEnabled { await self.meetingHistory.refresh() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if self.settings.fluidMeetEnabled {
+                Task { await self.meetingHistory.refresh() }
+            }
+            guard self.supportsScreenContext else { return }
+            Task { await self.screenPermission.refresh() }
+        }
+        .onChange(of: self.busy) { _, busy in
+            if busy { self.screenPermissionRequestTask?.cancel() }
+        }
+        .onDisappear {
+            self.recommendations.operation.cancel()
+            self.stats.deactivate(self.statsOwner)
+            self.screenPermissionRequestTask?.cancel()
+        }
         .onChange(of: self.stats.snapshot?.hasFluidIntelligenceUse, initial: true) { _, hasUsed in
             if hasUsed == true { self.settings.recordFluidIntelligenceUse(output: "existing successful use") }
         }
@@ -127,6 +189,9 @@ struct DashboardView: View {
                 self.intelligenceInvitation
             }
             self.recents
+            if self.settings.fluidMeetEnabled {
+                self.recentMeetings
+            }
         }
     }
 
@@ -147,7 +212,7 @@ struct DashboardView: View {
             .fixedSize(horizontal: false, vertical: true)
             // Keyboard focus reuses the hover border instead of the heavy system ring,
             // which otherwise lands on this card every time the dashboard opens.
-            .dashboardTile(hovered: self.statisticsHovered || self.statisticsFocused, horizontalPadding: 20, verticalPadding: 18, cornerRadius: 18)
+            .dashboardTile(hovered: self.statisticsHovered || self.statisticsFocused, horizontalPadding: 8, verticalPadding: 8)
         }
         .buttonStyle(.plain)
         .focused(self.$statisticsFocused)
@@ -191,12 +256,9 @@ struct DashboardView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(24)
                 } else {
-                    VStack(spacing: 0) {
+                    VStack(spacing: 2) {
                         ForEach(Array(self.history.entries.prefix(4))) { entry in
                             DashboardRecentRow(entry: entry)
-                            if entry.id != self.history.entries.prefix(4).last?.id {
-                                Divider().opacity(0.4).padding(.horizontal, 18)
-                            }
                         }
                     }
                 }
@@ -204,10 +266,60 @@ struct DashboardView: View {
         }
     }
 
+    private var recentMeetings: some View {
+        let sessions = Array(self.meetingHistory.sessions.lazy.filter { $0.state == .completed }.prefix(4))
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Recent meeting transcriptions").font(self.theme.typography.sectionTitle)
+                Spacer()
+                Button("View all") { self.openMeetings(.home) }
+                    .buttonStyle(.plain).foregroundStyle(self.theme.palette.accent)
+                    .disabled(self.busy)
+                    .accessibilityLabel("View all meetings")
+            }
+            ThemedCard(style: .subtle, padding: 0) {
+                if !self.meetingHistory.hasLoaded {
+                    ProgressView("Loading meetings…").frame(maxWidth: .infinity).padding(32)
+                } else if let errorMessage = self.meetingHistory.errorMessage, sessions.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(errorMessage).font(self.theme.typography.bodySmall).foregroundStyle(.secondary)
+                        Button("Try again") { Task { await self.meetingHistory.refresh() } }
+                            .buttonStyle(.borderless).foregroundStyle(self.theme.palette.accent)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(24)
+                } else if sessions.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Image(systemName: "person.2.wave.2").font(.fluidSystem(size: 24)).foregroundStyle(self.theme.palette.accent)
+                        Text("Your meetings, transcribed").font(self.theme.typography.bodyStrong)
+                        Text("Record a meeting in FluidMeet to see its transcript here.")
+                            .font(self.theme.typography.bodySmall).foregroundStyle(.secondary)
+                        Button("Open FluidMeet") { self.openMeetings(.home) }
+                            .buttonStyle(.borderless).foregroundStyle(self.theme.palette.accent)
+                            .disabled(self.busy)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(24)
+                } else {
+                    VStack(spacing: 2) {
+                        ForEach(sessions) { session in
+                            DashboardRecentMeetingRow(session: session) { self.openMeetings(.meeting(session.id)) }
+                                .disabled(self.busy)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func openMeetings(_ route: MeetingRoute) {
+        self.requestedMeetingRoute = route
+        self.selectedSidebarItem = .meetingTranscription
+    }
+
     private struct SetupItem {
         let title: String
         let icon: String
         let detail: String
+        var actionTitle = "Set up"
         let action: () -> Void
     }
 
@@ -221,27 +333,57 @@ struct DashboardView: View {
             })
         case .typingAccess:
             .init(title: "Typing access", icon: "keyboard", detail: "Dictate in any app", action: self.openAccessibilitySettings)
+        case .screenCapture:
+            .init(
+                title: "Screen Capture",
+                icon: "display",
+                detail: "Optional · Helps with Edit Mode and on-screen context.",
+                actionTitle: self.screenPermission.requiresSettings ? "Open settings" : "Set up",
+                action: self.requestScreenAccess
+            )
         }
     }
 
     @ViewBuilder
-    private func finishSetup(layout: DashboardLayout) -> some View {
+    private func finishSetup() -> some View {
         let missing = DashboardSetupStatus(
             voiceModelReady: self.asr.modelsExistOnDisk || self.asr.isAsrReady,
             microphoneReady: self.asr.micStatus == .authorized,
-            typingAccessReady: self.accessibilityEnabled
+            typingAccessReady: self.accessibilityEnabled,
+            screenCaptureReady: !self.supportsScreenContext || !self.screenPermission.hasChecked || self.screenPermission.isAllowed
         ).missing
         if !missing.isEmpty {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("Finish setup").font(self.theme.typography.sectionTitle)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: layout.setupColumns(count: missing.count)), alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
                     ForEach(missing, id: \.self) { requirement in
                         let item = self.setupItem(for: requirement)
-                        DashboardSetupCard(title: item.title, detail: item.detail, icon: item.icon, action: item.action)
-                            .disabled(self.busy)
+                        DashboardSetupCard(title: item.title, detail: item.detail, icon: item.icon, actionTitle: item.actionTitle, action: item.action)
+                            .disabled(self.busy || (requirement == .screenCapture && self.screenPermission.isRequesting))
                     }
                 }
             }
+        }
+    }
+
+    private func requestScreenAccess() {
+        guard !self.busy, self.screenPermissionRequestTask == nil else { return }
+        if self.screenPermission.requiresSettings {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                NSWorkspace.shared.open(url)
+            }
+            return
+        }
+        self.screenPermissionRequestTask = Task {
+            defer { self.screenPermissionRequestTask = nil }
+            await self.screenPermission.requestIfNeeded { !self.busy && !Task.isCancelled }
+        }
+    }
+
+    private func actionColumn(horizontal: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+            self.quickActions(horizontal: horizontal)
+            DashboardRecommendationsView(asr: self.asr, controller: self.recommendations)
         }
     }
 
@@ -292,13 +434,6 @@ struct DashboardView: View {
                 }
             }
         }
-        .padding(20)
-        .background(self.reduceTransparency ? self.theme.palette.cardBackground : Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 24))
-        .background {
-            if !self.reduceTransparency {
-                RoundedRectangle(cornerRadius: 24).fill(.ultraThinMaterial)
-            }
-        }
     }
 
     private var intelligenceInvitation: some View {
@@ -323,10 +458,7 @@ struct DashboardView: View {
                 .fluidGlassAction(prominent: true)
                 .disabled(self.busy || DictationPromptTestCoordinator.shared.isActive)
         }
-        .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(self.theme.palette.accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(self.theme.palette.accent.opacity(0.18)))
     }
 
     @ViewBuilder
@@ -405,6 +537,44 @@ private struct DashboardRecentRow: View {
     }
 }
 
+private struct DashboardRecentMeetingRow: View {
+    let session: MeetingSession
+    let action: () -> Void
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: self.action) {
+            HStack(spacing: 12) {
+                Image(systemName: "person.2.wave.2")
+                    .foregroundStyle(self.theme.palette.accent)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(self.session.title).font(self.theme.typography.bodySmallStrong).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(Duration.seconds(max(0, self.session.duration)).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2)))
+                        Text("·")
+                        Text(self.session.startedAt, style: .date)
+                    }
+                    .font(self.theme.typography.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.fluidSystem(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(18)
+            .background(self.theme.palette.accent.opacity(self.hovered && self.isEnabled ? 0.06 : 0))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { self.hovered = $0 }
+        .help("Open meeting transcript")
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the meeting transcript in FluidMeet")
+    }
+}
+
 private struct DashboardQuickAction: View {
     let title: String
     let detail: String
@@ -448,6 +618,7 @@ private struct DashboardSetupCard: View {
     let title: String
     let detail: String
     let icon: String
+    var actionTitle = "Set up"
     let action: () -> Void
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -461,10 +632,11 @@ private struct DashboardSetupCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(self.title).font(self.theme.typography.bodySmallStrong).lineLimit(1)
                     Text(self.detail).font(self.theme.typography.caption).foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Text("Set up")
+                Text(self.actionTitle)
                     .font(self.theme.typography.captionStrong)
                     .foregroundStyle(self.theme.palette.accent)
                     .fixedSize()
@@ -483,34 +655,28 @@ private struct DashboardTileModifier: ViewModifier {
     let hovered: Bool
     let horizontalPadding: CGFloat
     let verticalPadding: CGFloat
-    let cornerRadius: CGFloat
-    @Environment(\.theme) private var theme
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: self.cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         content
             .padding(.horizontal, self.horizontalPadding)
             .padding(.vertical, self.verticalPadding)
-            .background(self.theme.palette.cardBackground, in: shape)
-            .overlay(shape.fill(Color.primary.opacity(self.hovered ? 0.04 : 0)))
-            .overlay(shape.strokeBorder(self.theme.palette.cardBorder.opacity(self.hovered ? 0.9 : 0.45), lineWidth: 1))
+            .background(Color.primary.opacity(self.hovered ? 0.05 : 0), in: shape)
             .contentShape(shape)
     }
 }
 
 private extension View {
-    /// One surface for every small dashboard card so they hover and read as a set.
+    /// Hover tint only. The page panel is the container, so rows are not their own cards.
     func dashboardTile(
         hovered: Bool,
-        horizontalPadding: CGFloat = 12,
-        verticalPadding: CGFloat = 11,
-        cornerRadius: CGFloat = 14
+        horizontalPadding: CGFloat = 8,
+        verticalPadding: CGFloat = 8
     ) -> some View {
         modifier(DashboardTileModifier(
             hovered: hovered,
             horizontalPadding: horizontalPadding,
-            verticalPadding: verticalPadding,
-            cornerRadius: cornerRadius
+            verticalPadding: verticalPadding
         ))
     }
 }
